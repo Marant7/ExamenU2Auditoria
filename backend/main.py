@@ -51,7 +51,7 @@ app.add_middleware(
 Instrumentator().instrument(app).expose(app)
 
 
-llm = OllamaLLM(model="llama3.1:8b", temperature=0, base_url="http://host.docker.internal:11434")
+llm = OllamaLLM(model="qwen2:1.5b", temperature=0, base_url="http://host.docker.internal:11434")
 embeddings = HuggingFaceEmbeddings(model_name="intfloat/multilingual-e5-large")
 vector_store = Chroma(persist_directory=VECTOR_STORE_DIR, embedding_function=embeddings)
 retriever = vector_store.as_retriever()
@@ -75,13 +75,12 @@ def create_support_ticket(description: str) -> str:
     conn.close()
     return f"De acuerdo. He creado el ticket de soporte #{ticket_id} con tu problema: '{problem_description}'. El equipo técnico se pondrá en contacto contigo."
 
-# El router ahora es más simple
-# CAMBIO 1: Añadimos la nueva intención 'despedida'
+# --- ROUTER DE INTENCIONES ---
 class RouteQuery(BaseModel):
     intent: Literal["pregunta_general", "reporte_de_problema", "despedida"] = Field(description="La intención del usuario.")
 
 output_parser = JsonOutputParser(pydantic_object=RouteQuery)
-# CAMBIO 2: Actualizamos el prompt para que el LLM sepa qué es una 'despedida'
+
 router_prompt = PromptTemplate(
     template="""
     Clasifica la pregunta del usuario en 'pregunta_general', 'reporte_de_problema' o 'despedida'. Responde solo con JSON.
@@ -94,9 +93,9 @@ router_prompt = PromptTemplate(
     input_variables=["question"],
     partial_variables={"format_instructions": output_parser.get_format_instructions()},
 )
+
 def extract_json_from_string(text: str) -> str:
     match = re.search(r'\{.*\}', text, re.DOTALL)
-    # Si no encuentra JSON o la pregunta es muy corta, es probable que sea una despedida
     if not match and len(text) < 20:
         return '{"intent": "despedida"}'
     return match.group(0) if match else '{"intent": "pregunta_general"}'
